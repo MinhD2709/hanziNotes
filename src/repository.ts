@@ -5,13 +5,27 @@ interface Schema extends DBSchema {
   pages: { key: string; value: Page; indexes: { notebookId: string } };
 }
 export function createRepository(name = 'hanzi-notes'): Repository {
-  const db = openDB<Schema>(name, 1, {
-    upgrade(db) {
-      db.createObjectStore('notebooks', { keyPath: 'id' });
-      db.createObjectStore('pages', { keyPath: 'id' }).createIndex(
-        'notebookId',
-        'notebookId',
-      );
+  const db = openDB<Schema>(name, 2, {
+    async upgrade(db, oldVersion, _newVersion, transaction) {
+      if (oldVersion < 1) {
+        db.createObjectStore('notebooks', { keyPath: 'id' });
+        db.createObjectStore('pages', { keyPath: 'id' }).createIndex(
+          'notebookId',
+          'notebookId',
+        );
+      }
+      if (oldVersion < 2) {
+        // Upgrade existing typed pages in the same version-change transaction.
+        let cursor = await transaction.objectStore('pages').openCursor();
+        while (cursor) {
+          await cursor.update({
+            ...cursor.value,
+            schemaVersion: 2,
+            strokes: cursor.value.strokes ?? [],
+          });
+          cursor = await cursor.continue();
+        }
+      }
     },
   });
   // Keep writes ordered, and allow subsequent saves even after one write fails.
@@ -64,7 +78,8 @@ export function createRepository(name = 'hanzi-notes'): Repository {
           notebookId,
           title,
           text: '',
-          schemaVersion: 1,
+          schemaVersion: 2,
+          strokes: [],
           createdAt: now,
           updatedAt: now,
         };

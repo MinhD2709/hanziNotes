@@ -1,3 +1,5 @@
+import type { Stroke } from './handwriting/types';
+
 export interface Notebook {
   id: string;
   title: string;
@@ -9,7 +11,8 @@ export interface Page {
   notebookId: string;
   title: string;
   text: string;
-  schemaVersion: 1;
+  schemaVersion: 2;
+  strokes: Stroke[];
   createdAt: string;
   updatedAt: string;
 }

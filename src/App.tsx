@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { createRepository } from './repository';
 import type { Notebook, Page } from './model';
+const HandwritingCanvas = lazy(() =>
+  import('./handwriting/HandwritingCanvas').then((module) => ({
+    default: module.HandwritingCanvas,
+  })),
+);
 const repository = createRepository();
 type Status = 'Saving…' | 'Saved locally' | 'Save failed';
 function route() {
@@ -101,9 +106,13 @@ export function App() {
           setStatuses((s) => ({ ...s, [updated.id]: 'Save failed' }));
       });
   }
-  function edit(patch: Partial<Pick<Page, 'title' | 'text'>>) {
+  function edit(patch: Partial<Pick<Page, 'title' | 'text' | 'strokes'>>) {
     if (!page) return;
-    const updated = { ...page, ...patch, updatedAt: new Date().toISOString() };
+    const updated = {
+      ...(drafts.current[page.id] ?? page),
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    };
     setPages((all) => all.map((p) => (p.id === updated.id ? updated : p)));
     save(updated);
   }
@@ -308,7 +317,7 @@ export function App() {
             {page ? (
               <section className="editor" aria-label="Page editor">
                 <div className="editor-meta">
-                  <span>TYPED NOTES</span>
+                  <span>NOTEBOOK PAGE</span>
                   <span role="status">
                     {statuses[page.id] || 'Saved locally'}
                   </span>
@@ -320,16 +329,24 @@ export function App() {
                   maxLength={160}
                   onChange={(event) => edit({ title: event.target.value })}
                 />
-                <div className="editor-rule" />
-                <textarea
-                  aria-label="Page notes"
-                  placeholder="Let your thoughts take shape…"
-                  value={page.text}
-                  onChange={(event) => edit({ text: event.target.value })}
-                />
-                <footer className="editor-footer">
-                  Your writing space <span>Handwriting canvas coming next</span>
-                </footer>
+                <Suspense
+                  fallback={<p role="status">Loading writing tools…</p>}
+                >
+                  <HandwritingCanvas
+                    key={page.id}
+                    strokes={page.strokes}
+                    onChange={(strokes) => edit({ strokes })}
+                  />
+                </Suspense>
+                <details className="typed-notes">
+                  <summary>Typed notes</summary>
+                  <textarea
+                    aria-label="Page notes"
+                    placeholder="Add a typed note alongside your handwriting…"
+                    value={page.text}
+                    onChange={(event) => edit({ text: event.target.value })}
+                  />
+                </details>
               </section>
             ) : (
               <section className="empty page-empty">
