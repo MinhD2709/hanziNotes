@@ -4,3 +4,12 @@ dist/
 !.env.example
 *.tsbuildinfo
 .DS_Store
+
+# Local credentials and private key files must never enter version control.
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+secrets.local.*
