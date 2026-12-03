@@ -39,3 +39,59 @@ describe('notebook persistence', () => {
     );
   });
 });
+
+describe('handwriting storage', () => {
+  it('persists editable strokes, pressure and typed notes together', async () => {
+    const name = crypto.randomUUID();
+    const repo = createRepository(name);
+    const book = await repo.createNotebook('Ink');
+    const page = await repo.createPage(book.id, 'Page');
+    const strokes = [
+      {
+        id: 'stroke-one',
+        points: [{ x: -120, y: 60, pressure: 0.27 }],
+        color: '#243c36',
+        size: 4,
+        simulatePressure: false,
+        bounds: { minX: -124, minY: 56, maxX: -116, maxY: 64 },
+      },
+    ];
+    await repo.savePage({ ...page, text: '保留', strokes });
+    const [saved] = await createRepository(name).listPages(book.id);
+    expect(saved.strokes).toEqual(strokes);
+    expect(saved.text).toBe('保留');
+    expect(saved.schemaVersion).toBe(2);
+  });
+  it('migrates the foundation database without losing typed content', async () => {
+    const { openDB } = await import('idb');
+    const name = crypto.randomUUID();
+    const legacy = await openDB(name, 1, {
+      upgrade(db) {
+        db.createObjectStore('notebooks', { keyPath: 'id' });
+        db.createObjectStore('pages', { keyPath: 'id' }).createIndex(
+          'notebookId',
+          'notebookId',
+        );
+      },
+    });
+    await legacy.put('notebooks', { id: 'book', title: 'Existing notebook' });
+    await legacy.put('pages', {
+      id: 'page',
+      notebookId: 'book',
+      title: 'Existing page',
+      text: '你好',
+      schemaVersion: 1,
+      createdAt: '2026-12-04',
+      updatedAt: '2026-12-04',
+    });
+    legacy.close();
+    const [page] = await createRepository(name).listPages('book');
+    expect(page).toMatchObject({
+      id: 'page',
+      title: 'Existing page',
+      text: '你好',
+      schemaVersion: 2,
+      strokes: [],
+    });
+  });
+});
